@@ -2,7 +2,28 @@
 
 **DSpine speculative decoding for Qwen3.8-27B on Apple Silicon (MLX).**
 
-**Now upstream:** Qwen3.8-27B support from this kit ([Tencent/DSpine#3](https://github.com/Tencent/DSpine/pull/3), merged 12 Nov 2026) and the prompt cache across turns with copy drafts ([Tencent/DSpine#21](https://github.com/Tencent/DSpine/pull/21), merged 25 Nov 2026) are in Tencent's official `dspine_mlx`. Use Tencent's package for the official route; this kit adds a local OpenAI-compatible server, `--adaptive` block sizing, a `--fast` mode for M5 Macs and a one-line install.
+## Quick start
+
+Python 3.11 or newer on an Apple Silicon Mac:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install "dspine-hybrid-mlx[fast] @ git+https://github.com/internet-projects/dspine-hybrid-mlx.git@v0.4.0"
+dspine-hybrid-serve        # OpenAI-compatible server, loads mlx-community/Qwen3.8-27B-4bit + the DSpine drafter
+```
+
+Point your editor, coding agent or chat app at `http://127.0.0.1:8791/v1` (any API key). For a single prompt in the terminal:
+
+```bash
+dspine-hybrid-generate --fast --target mlx-community/Qwen3.8-27B-4bit \
+  --draft netprojects/Qwen3.8-27B-DSpine-b16-MLX --prompt "Write a merge sort in Python." --baseline
+```
+
+On a MacBook Pro M5 Max, the 4-bit model with DSpine decodes code at 192 tok/s and prose at 63 tok/s through the server,
+against 31 tok/s with plain mlx-lm (measured 2 December 2026), and the 8-bit model with DSpine (52.1 tok/s) is faster than plain 4-bit (31.9 tok/s).
+The 27B still checks every token, so the output is the target's own. Details and the full tables are below.
+
+**Now upstream:** Qwen3.8-27B support from this kit ([Tencent/DSpine#3](https://github.com/Tencent/DSpine/pull/3), merged 12 Nov 2026) and the prompt cache across turns with copy drafts ([Tencent/DSpine#21](https://github.com/Tencent/DSpine/pull/21), merged 25 Nov 2026) are in Tencent's official `dspine_mlx`. Use Tencent's package for the official route; this kit adds a local OpenAI-compatible server that decodes several requests together, a `--fast` mode for M5 Macs and a one-line install.
 
 [DSpine](https://github.com/Tencent/DSpine) is Tencent Hunyuan's parallel drafter: a small 5-layer draft model proposes a block of up to 16 tokens, and the target model checks the whole block in one pass. The output is the target's own output, only faster.
 
@@ -22,19 +43,20 @@ dspine-hybrid-serve
 
 With no arguments it loads `mlx-community/Qwen3.8-27B-4bit` and the DSpine drafter, turns fast mode on when the kernel wheel is installed, and prints the address to use (port 8791, or the next free one). Set the OpenAI base URL in your tool to `http://127.0.0.1:8791/v1`; any API key works.
 
-Measured on a MacBook Pro M5 Max (128 GB) with our engine benchmark: the same 4-bit target, greedy, thinking off, both sides through their OpenAI-compatible servers, nothing else running:
+Measured on a MacBook Pro M5 Max (128 GB) with our engine benchmark on 2 December 2026: the same plain 4-bit target (`mlx-community/Qwen3.8-27B-4bit`), greedy, thinking off, both sides through their OpenAI-compatible servers, nothing else running:
 
 | | Plain mlx-lm 0.32.2 | v0.4 `dspine-hybrid-serve` |
 |---|---|---|
-| Decode, code prompts | 31.2 tok/s | **186.4 tok/s** (×6.0) |
-| Decode, prose prompts | 31.5 tok/s | **62.1 tok/s** (×2.0) |
-| First token, 8K-token prompt | 10.3 s | **6.3 s** |
-| First token, 32K-token prompt | 45.7 s | **28.7 s** |
-| Decode right after a 32K prompt | 27.8 tok/s | **40.5 tok/s** |
-| Five real tasks, total time¹ | 364 s | **181 s** |
-| Peak memory | 32.9 GB | 32.4 GB |
+| Decode, code prompts | 30.8 tok/s | **192.2 tok/s** (×6.2) |
+| Decode, prose prompts | 31.5 tok/s | **62.8 tok/s** (×2.0) |
+| First token, 8K-token prompt | 8.8 s | **6.4 s** |
+| First token, 32K-token prompt | 40.6 s | **28.4 s** |
+| Decode right after a 32K prompt | 27.9 tok/s | **41.9 tok/s** |
+| Four real tasks, total time¹ | 212 s | **107 s** |
+| Mixed prompts, 1 / 2 / 4 requests at once, total tok/s | 29.5 / 44.6 / 75.2 | **199.1 / 183.9 / 138.5** |
+| Peak memory | 33.0 GB | 33.3 GB |
 
-¹ A chat, a two-turn agent task, a 32K-token document summary, a long code + prose answer, and a sampled chat with a long story (the follow-up turn of the agent task starts in 0.3 s on both, from the prompt cache).
+¹ A chat (49.0 s plain / 23.7 s DSpine), a two-turn agent task (16.9 / 9.0 s), a 32K-token document summary (50.0 / 36.1 s) and a long code + prose answer (95.8 / 38.4 s).
 
 **Several requests at once.** Up to 8 requests are decoded together (`--parallel`, default 8): every round checks all of them in one pass of the target, and each request gets the tokens it would get alone. A request that is alone runs on the faster one-request path and joins the shared rounds when another arrives. Total speed for 256-token answers:
 
