@@ -19,18 +19,14 @@ dspine-hybrid-generate --fast --target mlx-community/Qwen3.8-27B-4bit \
   --draft netprojects/Qwen3.8-27B-DSpine-b16-MLX --prompt "Write a merge sort in Python." --baseline
 ```
 
-On a MacBook Pro M5 Max, the 4-bit model with DSpine decodes code at 192 tok/s and prose at 63 tok/s through the server,
-against 31 tok/s with plain mlx-lm (measured 2 December 2026), and the 8-bit model with DSpine (52.1 tok/s) is faster than plain 4-bit (31.9 tok/s).
+On a MacBook Pro M5 Max, through the server with thinking off, the 4-bit model with DSpine decodes code at 192 tok/s and prose at 63 tok/s, against 31 tok/s with plain mlx-lm (measured 2 December 2026). With thinking on, the 8-bit model with DSpine (52.1 tok/s) is faster than plain 4-bit (31.9 tok/s); see the tables below.
 The 27B still checks every token, so the output is the target's own. Details and the full tables are below.
 
 **Now upstream:** Qwen3.8-27B support from this kit ([Tencent/DSpine#3](https://github.com/Tencent/DSpine/pull/3), merged 12 Nov 2026) and the prompt cache across turns with copy drafts ([Tencent/DSpine#21](https://github.com/Tencent/DSpine/pull/21), merged 25 Nov 2026) are in Tencent's official `dspine_mlx`. Use Tencent's package for the official route; this kit adds a local OpenAI-compatible server that decodes several requests together, a `--fast` mode for M5 Macs and a one-line install.
 
 [DSpine](https://github.com/Tencent/DSpine) is Tencent Hunyuan's parallel drafter: a small 5-layer draft model proposes a block of up to 16 tokens, and the target model checks the whole block in one pass. The output is the target's own output, only faster.
 
-Tencent's MLX package (`dspine_mlx`) 0.1.0 supported only pure-attention targets such as Qwen3-8B. Qwen3.8-27B is a hybrid model, with 48 GatedDeltaNet (linear-attention) layers and 16 full-attention layers. Its recurrent state can't simply be cut back when part of a draft is rejected. This kit adds the two missing pieces, so [`tencent/Qwen3.8-27B-DSpine-b16`](https://huggingface.co/tencent/Qwen3.8-27B-DSpine-b16) runs on any MLX build of Qwen3.8-27B:
-
-- **Exact rollback for GatedDeltaNet layers.** During verification the kit records each linear layer's inputs and starting state. When only part of the block is accepted, it replays the recurrence over the accepted tokens, so the state matches a plain decode of that prefix.
-- **The draft's 8192-token sliding window**, which the checkpoint uses and `dspine_mlx` 0.1.0 rejects.
+Qwen3.8-27B is a hybrid model, with 48 GatedDeltaNet (linear-attention) layers and 16 full-attention layers. Its recurrent state can't simply be cut back when part of a draft is rejected. This kit first added exact rollback for those layers and support for the draft's 8192-token sliding window; both are now in Tencent's official `dspine_mlx` ([Tencent/DSpine#3](https://github.com/Tencent/DSpine/pull/3), merged 12 Nov 2026). The [`tencent/Qwen3.8-27B-DSpine-b16`](https://huggingface.co/tencent/Qwen3.8-27B-DSpine-b16) drafter runs on any MLX build of Qwen3.8-27B.
 
 ## v0.4: a DSpine server for your Mac
 
@@ -57,6 +53,8 @@ Measured on a MacBook Pro M5 Max (128 GB) with our engine benchmark on 2 Decembe
 | Peak memory | 33.0 GB | 33.3 GB |
 
 ¹ A chat (49.0 s plain / 23.7 s DSpine), a two-turn agent task (16.9 / 9.0 s), a 32K-token document summary (50.0 / 36.1 s) and a long code + prose answer (95.8 / 38.4 s).
+
+The mixed-prompt row blends code and chat prompts, so it is not comparable with the code-only and prose-only totals in the table below.
 
 **Several requests at once.** Up to 8 requests are decoded together (`--parallel`, default 8): every round checks all of them in one pass of the target, and each request gets the tokens it would get alone. A request that is alone runs on the faster one-request path and joins the shared rounds when another arrives. Total speed for 256-token answers:
 
@@ -88,17 +86,12 @@ All speeds are greedy decoding, compared with plain mlx-lm on the same target. T
 
 ¹ Measured on a local conversion with the same settings as `mlx-community/Qwen3.8-27B-8bit` (8-bit, group 64, affine), made with `mlx_lm.convert --hf-path Qwen/Qwen3.8-27B -q --q-bits 8 --q-group-size 64`.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/thinking-off-dark.png">
-  <img alt="Thinking off: 4-bit plain 32.0, DSpine 68.8, --adaptive 71.0; 8-bit plain 18.0, DSpine 52.8, --adaptive 54.0 tokens per second" src="assets/thinking-off-light.png" width="720">
-</picture>
+**Decode speed, thinking off.** Same prompts, default settings:
 
-**Decode speed, thinking off.** Same prompts. `--adaptive` picks how many drafted tokens to check each round, which pays off when acceptance varies a lot, as it does with thinking off:
-
-| Target build | Plain mlx-lm | DSpine (default) | DSpine `--adaptive` |
+| Target build | Plain mlx-lm | With DSpine | Speedup |
 |---|---|---|---|
-| 4-bit | 32.0 tok/s | **68.8 tok/s** (×2.15) | **71.0 tok/s** (×2.22) |
-| 8-bit | 18.0 tok/s | **52.8 tok/s** (×2.93) | **54.0 tok/s** (×3.00) |
+| 4-bit | 32.0 tok/s | **68.8 tok/s** | **×2.15** |
+| 8-bit | 18.0 tok/s | **52.8 tok/s** | **×2.93** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/long-context-dark.png">
