@@ -246,3 +246,5 @@ python scripts/long_context.py --help       # speed with 9k / 33k-token prompts
 Apache-2.0 (see `LICENSE` and `NOTICE`). Built on [Tencent DSpine](https://github.com/Tencent/DSpine) (Apache-2.0) and [mlx-lm](https://github.com/ml-explore/mlx-lm) (MIT). Not affiliated with Tencent, Alibaba/Qwen or Apple.
 
 Made by [NetProjects](https://netprojects.com).
+
+Made by NetProjects™ (https://netprojects.com/). Also from us: NetGenuine™, an AI text detector that says "Not sure" when it can't tell ([product page](https://netprojects.com/netgenuine-ai-detection)).
