@@ -2,6 +2,8 @@
 
 **DSpine speculative decoding for Qwen3.8-27B on Apple Silicon (MLX).**
 
+**For Qwen4-35B-A3B with DSpine2, see [dspine2-mlx](https://github.com/internet-projects/dspine2-mlx).**
+
 ## Quick start
 
 Python 3.11 or newer on an Apple Silicon Mac:
